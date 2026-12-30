@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>ARCADE RACER BR — Drift</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; overflow:hidden; background:#000; font-family:'Arial Black',Arial,sans-serif; }
+  #wrap { position:fixed; inset:0; display:flex; justify-content:center; align-items:center; }
+  canvas { display:block; background:#0a0a1a; touch-action:none; }
+  #hud {
+    position:absolute; top:12px; left:12px; color:#fff; font-size:13px;
+    text-shadow:0 0 8px #0ff,0 0 16px #0ff; pointer-events:none; z-index:5;
+  }
+  #hud div { margin-bottom:4px; }
+  #bar { width:150px; height:10px; background:#222; border:2px solid #0ff;
+         border-radius:6px; overflow:hidden; margin-top:3px; }
+  #barFill { height:100%; width:0%; background:linear-gradient(90deg,#0f8,#ff0,#f05); }
+  #nitroBar { width:150px; height:10px; background:#222; border:2px solid #f0f;
+              border-radius:6px; overflow:hidden; margin-top:3px; }
+  #nitroFill { height:100%; width:100%; background:linear-gradient(90deg,#0ff,#f0f); }
+  #hud2 {
+    position:absolute; top:12px; right:12px; color:#fff; font-size:13px;
+    text-shadow:0 0 8px #ff0,0 0 16px #ff0; pointer-events:none; z-index:5;
+    text-align:right; display:none;
+  }
+  #menu {
+    position:absolute; inset:0; background:rgba(0,0,0,.92); z-index:10;
+    display:flex; flex-direction:column; justify-content:center; align-items:center;
+    color:#fff; text-align:center; padding:12px; overflow-y:auto;
+  }
+  #menu h1 { font-size:30px; color:#0ff; text-shadow:0 0 18px #0ff,0 0 36px #f0f;
+             letter-spacing:3px; margin-bottom:2px; }
+  #menu h2 { font-size:11px; color:#ff0; margin-bottom:12px; letter-spacing:2px; }
+  .modePick { display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap; justify-content:center; }
+  .modeBtn {
+    padding:7px 14px; border:2px solid #444; background:#111; color:#bbb;
+    border-radius:8px; font-family:inherit; font-size:11px; cursor:pointer;
+  }
+  .modeBtn.sel { border-color:#ff0; color:#ff0; box-shadow:0 0 12px #ff0; background:#220; }
+  .carPick {
+    display:grid; grid-template-columns:repeat(4,1fr); gap:6px;
+    margin-bottom:10px; max-width:460px; width:100%;
+    max-height:30vh; overflow-y:auto; padding:4px;
+  }
+  .carBtn {
+    padding:6px 3px; border:2px solid #333; background:#111; color:#bbb;
+    border-radius:8px; font-family:inherit; font-size:9px; cursor:pointer;
+    transition:all .15s; line-height:1.2; position:relative;
+  }
+  .carBtn.locked { opacity:0.4; cursor:not-allowed; }
+  .carBtn.locked::after { content:'🔒'; position:absolute; top:2px; right:2px; font-size:9px; }
+  .carBtn small { display:block; color:#666; font-size:7px; margin-top:2px; }
+  .carBtn.sel { border-color:#0ff; color:#0ff; box-shadow:0 0 12px #0ff; background:#022; }
+  .carBtn.sel small { color:#0aa; }
+  .carBtn.p2sel { border-color:#ff0; color:#ff0; box-shadow:0 0 12px #ff0; background:#220; }
+  #playBtn {
+    padding:12px 44px; font-size:18px; font-family:inherit; border:none; border-radius:10px;
+    background:linear-gradient(135deg,#f05,#f0a); color:#fff; cursor:pointer;
+    box-shadow:0 0 26px #f05;
+  }
+  #playBtn:active { transform:scale(.96); }
+  .hint { margin-top:10px; font-size:10px; color:#888; line-height:1.6; }
+  .hidden { display:none !important; }
+  #nitroBtn {
+    position:absolute; bottom:20px; right:20px; width:72px; height:72px;
+    border-radius:50%; border:3px solid #f0f; background:rgba(255,0,255,.15);
+    color:#f0f; font-family:inherit; font-size:11px; font-weight:bold;
+    cursor:pointer; z-index:6; display:none; user-select:none;
+    box-shadow:0 0 20px #f0f;
+  }
+  #nitroBtn:active { background:rgba(255,0,255,.4); transform:scale(.92); }
+  #nitroBtn.active { display:flex; justify-content:center; align-items:center; }
+  #topBtns { position:absolute; top:12px; right:12px; z-index:11; display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; max-width:220px; }
+  #topBtns button {
+    padding:6px 10px; border:2px solid #0ff; background:rgba(0,255,255,.1);
+    color:#0ff; border-radius:6px; font-family:inherit; font-size:10px; cursor:pointer;
+  }
+  #topBtns button:hover { background:rgba(0,255,255,.25); }
+  #muteBtn { border-color:#f0f !important; color:#f0f !important; background:rgba(255,0,255,.1) !important; }
+  #rankPanel, #garagePanel, #achPanel, #missionPanel, #dataPanel {
+    position:absolute; inset:0; background:rgba(0,0,0,.96); z-index:20;
+    display:flex; flex-direction:column; align-items:center;
+    color:#fff; padding:14px; overflow-y:auto;
+  }
+  #rankPanel h1, #achPanel h1, #missionPanel h1, #dataPanel h1 {
+    color:#ff0; font-size:28px; margin:16px 0;
+    text-shadow:0 0 18px #ff0; letter-spacing:3px;
+  }
+  .rankRow {
+    display:flex; justify-content:space-between; width:280px;
+    padding:8px 14px; margin:4px 0; background:#111; border-left:4px solid #0ff;
+    border-radius:4px; font-size:14px;
+  }
+  .rankRow .pos { color:#ff0; font-weight:bold; }
+  .rankRow .name { color:#0ff; flex:1; text-align:left; margin-left:10px; }
+  .rankRow .pts { color:#fff; }
+  #closeRank, #closeGarage, #closeAch, #closeMission, #closeData {
+    margin-top:16px; padding:10px 30px; font-family:inherit; font-size:14px;
+    background:#0ff; color:#000; border:none; border-radius:8px; cursor:pointer;
+  }
+  #champHud { color:#ff0; }
+
+  /* GARAGEM */
+  #garagePanel {
+    background:linear-gradient(180deg, #0a0a2a 0%, #1a0a3a 50%, #0a0a1a 100%);
+    justify-content:flex-start; padding-top:14px;
+  }
+  #garagePanel h1 { color:#0ff; font-size:24px; margin-bottom:2px; letter-spacing:4px;
+                    text-shadow:0 0 18px #0ff, 0 0 36px #f0f; }
+  #garagePanel .sub { color:#ff0; font-size:10px; margin-bottom:10px; letter-spacing:2px; }
+  #garageCanvasWrap {
+    position:relative; width:320px; height:180px; margin-bottom:8px;
+    border:2px solid #0ff; border-radius:12px;
+    background:radial-gradient(ellipse at 50% 60%, #102030 0%, #050510 100%);
+    box-shadow:0 0 30px rgba(0,255,255,.3), inset 0 0 30px rgba(0,0,0,.5);
+    overflow:hidden;
+  }
+  #garageCanvas { display:block; width:100%; height:100%; }
+  #garageInfo {
+    width:320px; padding:8px; background:rgba(0,0,0,.5);
+    border:1px solid #333; border-radius:10px; margin-bottom:8px;
+  }
+  #garageInfo .name { font-size:18px; color:#0ff; margin-bottom:2px;
+                      text-shadow:0 0 10px #0ff; letter-spacing:2px; }
+  #garageInfo .year { font-size:11px; color:#ff0; margin-bottom:6px; letter-spacing:2px; }
+  #garageInfo .row { display:flex; justify-content:space-between; padding:2px 0;
+                     font-size:10px; border-bottom:1px solid #222; }
+  #garageInfo .row .lbl { color:#888; }
+  #garageInfo .row .val { color:#fff; font-weight:bold; }
+  #garageNav { display:flex; gap:10px; align-items:center; margin-bottom:8px; }
+  #garageNav button {
+    width:42px; height:42px; border-radius:50%; border:2px solid #0ff;
+    background:rgba(0,255,255,.1); color:#0ff; font-size:16px; font-family:inherit;
+    cursor:pointer; box-shadow:0 0 15px rgba(0,255,255,.3);
+  }
+  #garageSelect {
+    padding:8px 26px; font-family:inherit; font-size:12px;
+    background:linear-gradient(135deg,#0ff,#f0f); color:#000; border:none;
+    border-radius:10px; cursor:pointer; box-shadow:0 0 20px rgba(0,255,255,.5);
+    margin-bottom:8px; font-weight:bold;
+  }
+  #garageSelect.selected { background:linear-gradient(135deg,#0f8,#0ff); }
+  #garageSelect.locked { background:#333; color:#666; box-shadow:none; cursor:not-allowed; }
+  #closeGarage { background:#333; color:#ccc; font-size:12px; padding:8px 24px; margin-top:4px; }
+  #garageThumbs {
+    display:flex; gap:5px; flex-wrap:wrap; justify-content:center;
+    max-width:320px; margin-bottom:8px;
+  }
+  .gThumb {
+    width:30px; height:30px; border-radius:6px; border:2px solid #333;
+    cursor:pointer; position:relative;
+  }
+  .gThumb.sel { border-color:#0ff; box-shadow:0 0 10px #0ff; transform:scale(1.1); }
+  .gThumb.locked { opacity:0.35; }
+  .gThumb.locked::after { content:'🔒'; position:absolute; inset:0; display:flex;
+    align-items:center; justify-content:center; font-size:11px; }
+  #paintPanel, #statsPanel {
+    width:320px; padding:8px; background:rgba(0,0,0,.6);
+    border:1px solid #f0f; border-radius:10px; margin-bottom:8px;
+  }
+  #paintPanel { border-color:#f0f; }
+  #statsPanel { border-color:#0ff; }
+  #paintPanel .title { color:#f0f; font-size:10px; margin-bottom:6px; letter-spacing:2px; }
+  #statsPanel .title { color:#0ff; font-size:10px; margin-bottom:6px; letter-spacing:2px; }
+  #paintSwatches { display:flex; gap:4px; flex-wrap:wrap; justify-content:center; }
+  .swatch {
+    width:22px; height:22px; border-radius:50%; border:2px solid #444; cursor:pointer;
+  }
+  .swatch.sel { border-color:#0ff; box-shadow:0 0 10px #0ff; transform:scale(1.15); }
+  #statsPanel .row { display:flex; justify-content:space-between; padding:2px 0; font-size:10px; }
+  #statsPanel .row .lbl { color:#888; }
+  #statsPanel .row .val { color:#fff; font-weight:bold; }
+
+  /* CONQUISTAS */
+  #achPanel { background:linear-gradient(180deg,#1a1a0a 0%,#0a0a1a 100%); }
+  #achList { width:340px; }
+  .achRow {
+    display:flex; align-items:center; padding:8px; margin:4px 0;
+    background:rgba(0,0,0,.5); border-left:4px solid #333;
+    border-radius:6px; gap:10px;
+  }
+  .achRow.unlocked { border-left-color:#ff0; background:rgba(255,255,0,.08); }
+  .achRow .icon { font-size:22px; width:30px; text-align:center; }
+  .achRow.unlocked .icon { filter:drop-shadow(0 0 6px #ff0); }
+  .achRow.locked .icon { filter:grayscale(1); opacity:0.4; }
+  .achRow .info { flex:1; text-align:left; }
+  .achRow .nm { font-size:12px; color:#fff; }
+  .achRow.unlocked .nm { color:#ff0; }
+  .achRow .ds { font-size:9px; color:#888; margin-top:2px; }
+
+  /* MISSÕES */
+  #missionPanel { background:linear-gradient(180deg,#0a1a1a 0%,#0a0a1a 100%); }
+  .missionRow {
+    width:340px; padding:8px 12px; margin:4px 0;
+    background:rgba(0,0,0,.5); border-left:4px solid #0ff;
+    border-radius:6px;
+  }
+  .missionRow.done { border-left-color:#0f8; background:rgba(0,255,136,.08); }
+  .missionRow .mtitle { font-size:12px; color:#0ff; margin-bottom:4px; }
+  .missionRow.done .mtitle { color:#0f8; }
+  .missionRow .mdesc { font-size:10px; color:#aaa; margin-bottom:4px; }
+  .missionRow .mprog { font-size:10px; color:#ff0; }
+  .missionRow .mprogBar { height:5px; background:#222; border-radius:3px; overflow:hidden; margin-top:4px; }
+  .missionRow .mprogFill { height:100%; background:linear-gradient(90deg,#0ff,#0f8); width:0%; }
+
+  /* DADOS */
+  #dataPanel { background:linear-gradient(180deg,#1a0a1a 0%,#0a0a1a 100%); }
+  #dataPanel .section { width:320px; margin:6px 0; padding:10px;
+                       background:rgba(0,0,0,.5); border-radius:10px;
+                       border:1px solid #333; }
+  #dataPanel .section h3 { color:#0ff; font-size:12px; margin-bottom:6px; letter-spacing:1px; }
+  #dataPanel .btnrow { display:flex; gap:8px; }
+  #dataPanel button {
+    flex:1; padding:8px; font-family:inherit; font-size:11px;
+    border:2px solid #0ff; background:rgba(0,255,255,.1); color:#0ff;
+    border-radius:6px; cursor:pointer;
+  }
+  #dataPanel textarea {
+    width:100%; height:80px; background:#111; color:#0f8; border:1px solid #333;
+    border-radius:6px; font-family:monospace; font-size:10px; padding:6px; margin-top:6px;
+  }
+
+  /* TIME ATTACK / DRIFT HUD */
+  #timerHud {
+    position:absolute; top:12px; left:50%; transform:translateX(-50%);
+    color:#ff0; font-size:24px; text-shadow:0 0 12px #ff0;
+    z-index:5; pointer-events:none; display:none;
+  }
+  #driftHud {
+    position:absolute; top:70px; left:50%; transform:translateX(-50%);
+    color:#f0f; font-size:22px; text-shadow:0 0 14px #f0f, 0 0 28px #f0f;
+    z-index:5; pointer-events:none; display:none; text-align:center;
+    font-weight:bold;
+  }
+  #driftHud .combo { font-size:32px; color:#ff0; text-shadow:0 0 18px #ff0; }
+  #driftHud .points { font-size:16px; color:#0ff; }
+  #driftHud .angle { font-size:12px; color:#f0f; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game"></canvas>
+  <div id="hud" class="hidden">
+    <div>PONTOS: <span id="score">0</span></div>
+    <div>RECORDE: <span id="best">0</span></div>
+    <div id="champHud" class="hidden">RODADA: <span id="round">1</span>/8</div>
+    <div>VELOCIDADE<div id="bar"><div id="barFill"></div></div></div>
+    <div>NITRO<div id="nitroBar"><div id="nitroFill"></div></div></div>
+  </div>
+  <div id="timerHud">⏱ <span id="timeLeft">60.0</span>s</div>
+  <div id="driftHud">
+    <div class="combo">DRIFT <span id="driftCombo">x1</span></div>
+    <div class="points">+<span id="driftPoints">0</span></div>
+    <div class="angle">Ângulo: <span id="driftAngle">0</span>°</div>
+  </div>
+  <div id="hud2" class="hidden">
+    <div>P2 PONTOS: <span id="score2">0</span></div>
+    <div>P2 NITRO<div style="width:150px;height:10px;background:#222;border:2px solid #f0f;border-radius:6px;overflow:hidden;margin-top:3px"><div id="nitroFill2" style="height:100%;width:100%;background:linear-gradient(90deg,#0ff,#f0f)"></div></div></div>
+  </div>
+  <button id="nitroBtn">NITRO</button>
+  <div id="topBtns">
+    <button id="muteBtn">🔊</button>
+    <button id="missionBtn">📋 MISSÕES</button>
+    <button id="achBtn">🏅 CONQUISTAS</button>
+    <button id="garageBtn">🏎️ GARAGEM</button>
+    <button id="rankBtn">🏆 RANKING</button>
+    <button id="dataBtn">💾 DADOS</button>
+  </div>
+
+  <div id="menu">
+    <h1>ARCADE RACER BR</h1>
+    <h2>CLÁSSICOS ANOS 90 &amp; 2000</h2>
+    <div class="modePick">
+      <button class="modeBtn sel" data-mode="endless">INFINITO</button>
+      <button class="modeBtn" data-mode="champ">CAMPEONATO</button>
+      <button class="modeBtn" data-mode="2p">2 JOGADORES</button>
+      <button class="modeBtn" data-mode="timeattack">TIME ATTACK</button>
+      <button class="modeBtn" data-mode="drift">DRIFT</button>
+    </div>
+    <div class="carPick" id="carPick"></div>
+    <button id="playBtn">JOGAR</button>
+    <div class="hint">P1: ← → ou A/D · ESPAÇO = NITRO · P2: J/L + I = NITRO<br>DRIFT: use ← → para derrapar e acumular pontos!</div>
+    <div id="statsTotal" style="color:#ff0;font-size:11px;margin-top:6px"></div>
+  </div>
+
+  <div id="rankPanel" class="hidden">
+    <h1>🏆 RANKING</h1>
+    <div id="rankList"></div>
+    <button id="closeRank">FECHAR</button>
+  </div>
+
+  <div id="achPanel" class="hidden">
+    <h1>🏅 CONQUISTAS</h1>
+    <div id="achList"></div>
+    <button id="closeAch">FECHAR</button>
+  </div>
+
+  <div id="missionPanel" class="hidden">
+    <h1>📋 MISSÕES DIÁRIAS</h1>
+    <div id="missionList"></div>
+    <button id="closeMission">FECHAR</button>
+  </div>
+
+  <div id="dataPanel" class="hidden">
+    <h1>💾 DADOS</h1>
+    <div class="section">
+      <h3>📤 EXPORTAR</h3>
+      <div class="btnrow">
+        <button id="exportBtn">GERAR JSON</button>
+        <button id="copyBtn">COPIAR</button>
+      </div>
+      <textarea id="exportArea" placeholder="Clique em GERAR JSON..."></textarea>
+    </div>
+    <div class="section">
+      <h3>📥 IMPORTAR</h3>
+      <textarea id="importArea" placeholder="Cole o JSON aqui..."></textarea>
+      <div class="btnrow" style="margin-top:6px">
+        <button id="importBtn">IMPORTAR</button>
+        <button id="resetBtn" style="border-color:#f05;color:#f05;background:rgba(255,0,85,.1)">RESETAR TUDO</button>
+      </div>
+    </div>
+    <button id="closeData">FECHAR</button>
+  </div>
+
+  <div id="garagePanel" class="hidden">
+    <h1>GARAGEM</h1>
+    <div class="sub">CLÁSSICOS BRASILEIROS 90/00</div>
+    <div id="garageCanvasWrap">
+      <canvas id="garageCanvas" width="640" height="360"></canvas>
+    </div>
+    <div id="garageInfo">
+      <div class="name" id="gName">—</div>
+      <div class="year" id="gYear">—</div>
+      <div class="row"><span class="lbl">Categoria</span><span class="val" id="gCat">—</span></div>
+      <div class="row"><span class="lbl">Estilo</span><span class="val" id="gStyle">—</span></div>
+      <div class="row"><span class="lbl">Tamanho</span><span class="val" id="gSize">—</span></div>
+      <div class="row"><span class="lbl">Status</span><span class="val" id="gStatus">—</span></div>
+    </div>
+    <div id="paintPanel">
+      <div class="title">🎨 REPINTAR</div>
+      <div id="paintSwatches"></div>
+    </div>
+    <div id="statsPanel">
+      <div class="title">📊 ESTATÍSTICAS</div>
+      <div class="row"><span class="lbl">Km rodados</span><span class="val" id="sKm">0</span></div>
+      <div class="row"><span class="lbl">Melhor pontuação</span><span class="val" id="sBest">0</span></div>
+      <div class="row"><span class="lbl">Corridas</span><span class="val" id="sRuns">0</span></div>
+      <div class="row"><span class="lbl">Campeonatos vencidos</span><span class="val" id="sChamp">0</span></div>
+    </div>
+    <div id="garageNav">
+      <button id="prevCar">◀</button>
+      <span class="counter"><span id="gIdx">1</span>/<span id="gTotal">16</span></span>
+      <button id="nextCar">▶</button>
+    </div>
+    <button id="garageSelect">SELECIONAR ESTE CARRO</button>
+    <div id="garageThumbs"></div>
+    <button id="closeGarage">VOLTAR AO MENU</button>
+  </div>
+</div>
+
+<script>
+/* ================= SETUP ================= */
+const cv = document.getElementById('game');
+const ctx = cv.getContext('2d');
+const hud = document.getElementById('hud');
+const hud2 = document.getElementById('hud2');
+const menu = document.getElementById('menu');
+const scoreEl = document.getElementById('score');
+const score2El = document.getElementById('score2');
+const bestEl = document.getElementById('best');
+const barFill = document.getElementById('barFill');
+const nitroFill = document.getElementById('nitroFill');
+const nitroFill2 = document.getElementById('nitroFill2');
+const nitroBtn = document.getElementById('nitroBtn');
+const champHud = document.getElementById('champHud');
+const roundEl = document.getElementById('round');
+const rankPanel = document.getElementById('rankPanel');
+const rankList = document.getElementById('rankList');
+const achPanel = document.getElementById('achPanel');
+const achList = document.getElementById('achList');
+const missionPanel = document.getElementById('missionPanel');
+const missionList = document.getElementById('missionList');
+const dataPanel = document.getElementById('dataPanel');
+const garagePanel = document.getElementById('garagePanel');
+const gcv = document.getElementById('garageCanvas');
+const gctx = gcv.getContext('2d');
+const timerHud = document.getElementById('timerHud');
+const timeLeftEl = document.getElementById('timeLeft');
+const driftHud = document.getElementById('driftHud');
+const driftComboEl = document.getElementById('driftCombo');
+const driftPointsEl = document.getElementById('driftPoints');
+const driftAngleEl = document.getElementById('driftAngle');
+
+let W, H, DPR;
+const ROAD = { width: 380, left: 60, lanes: 4 };
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = Math.min(window.innerWidth, 500);
+  H = Math.min(window.innerHeight, 800);
+  cv.style.width = W + 'px';
+  cv.style.height = H + 'px';
+  cv.width = W * DPR;
+  cv.height = H * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ROAD.width = Math.min(380, W * 0.76);
+  ROAD.left = (W - ROAD.width) / 2;
+}
+window.addEventListener('resize', resize);
+
+/* ================= ÁUDIO ================= */
+const Audio = {
+  ctx: null, engineOsc: null, engineGain: null, filter: null,
+  nitroOsc: null, nitroGain: null, started: false, enabled: true,
+  muted: localStorage.getItem('racerBRmute') === '1',
+  musicGain: null, musicStarted: false, musicSeq: null,
+  init() {
+    if (this.ctx) return;
+    try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); }
+    catch(e) { this.enabled = false; }
+  },
+  setMute(m) {
+    this.muted = m;
+    localStorage.setItem('racerBRmute', m ? '1' : '
